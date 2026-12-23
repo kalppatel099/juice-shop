@@ -1,0 +1,90 @@
+name: Security Scans
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write 
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install semgrep
+
+      - name: Semgrep full scan (report)
+        run: >
+          semgrep scan
+          --config p/javascript --config p/typescript --config p/security-audit
+          --exclude test --exclude "frontend/src/**/*.spec.ts" --exclude "data/static/codefixes"
+          --sarif --output semgrep.sarif
+        continue-on-error: true
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('semgrep.sarif') != ''
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+      - name: Semgrep gate (new findings only)
+        if: github.event_name == 'pull_request'
+        run: >
+          semgrep scan
+          --config p/javascript --config p/typescript --config p/security-audit
+          --exclude test --exclude "frontend/src/**/*.spec.ts" --exclude "data/static/codefixes"
+          --baseline-commit ${{ github.event.pull_request.base.sha }}
+          --error
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks full scan (report)
+        run: >
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest
+          dir /repo --config /repo/.gitleaks.toml
+          --report-format sarif --report-path /repo/gitleaks.sarif --exit-code 0
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('gitleaks.sarif') != ''
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+      - name: Gitleaks gate (this PR's commits only)
+        if: github.event_name == 'pull_request'
+        run: >
+          docker run --rm -v "$PWD:/repo"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
+          zricethezav/gitleaks:latest
+          git /repo --config /repo/.gitleaks.toml
+          --log-opts="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          format: sarif
+          output: trivy.sarif
+          severity: HIGH,CRITICAL
+          exit-code: "0" 
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('trivy.sarif') != ''
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
