@@ -4,6 +4,6 @@ useDefault = true
 [allowlist]
 description = "Ignore test fixtures"
 paths = [
-  '''^test/''',
+  '''(^|/)test/''',
   '''\.spec\.ts$''',
 ]
