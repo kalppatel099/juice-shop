@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore test fixtures"
+paths = [
+  '''^test/''',
+  '''\.spec\.ts$''',
+]
