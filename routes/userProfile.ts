@@ -62,7 +62,7 @@ export function getUserProfile () {
           if (!code) {
             throw new Error('Username is null')
           }
-          username = eval(code) // eslint-disable-line no-eval
+          throw new Error('Dynamic code evaluation is disabled')
         } catch (err) {
           username = '\\' + username
         }
